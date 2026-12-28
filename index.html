@@ -1,0 +1,1410 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AI 기반 경포호 수질 선제 대응 대시보드 v3.0 (기상·예보 연계형)</title>
+
+  <!-- PWA 메타태그 (GitHub Pages 홈 화면 추가 시 앱처럼 실행) -->
+  <meta name="theme-color" content="#1B4965" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="경포호 수질AI" />
+  <link id="pwa-manifest" rel="manifest" href="" />
+
+  <!-- Tailwind CSS & Chart.js CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'] },
+          colors: {
+            tealdeep: {
+              50: '#F0F6FA',
+              100: '#DCEAF3',
+              200: '#B8D4E6',
+              500: '#2C6E91',
+              600: '#1B4965',
+              700: '#153B52',
+              800: '#102D3F',
+              900: '#0B202D'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body { background-color: #F8FAFC; -webkit-tap-highlight-color: transparent; }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 20px; height: 20px; border-radius: 50%;
+      background: #1B4965; cursor: pointer;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 2px 5px rgba(27, 73, 101, 0.35);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 20px; height: 20px; border-radius: 50%;
+      background: #1B4965; cursor: pointer;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 2px 5px rgba(27, 73, 101, 0.35);
+    }
+    .custom-scrollbar::-webkit-scrollbar { height: 6px; width: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: #F1F5F9; border-radius: 4px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 4px; }
+    .modal-backdrop { background-color: rgba(11, 32, 45, 0.55); backdrop-filter: blur(2px); }
+  </style>
+</head>
+<body class="text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- 1. 상단 헤더 & 글로벌 필터 바 -->
+  <header class="bg-tealdeep-600 text-white shadow-md sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 19c1.5-1 3-1 4.5 0s3 1 4.5 0" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight">AI 기반 경포호 수질 선제 대응 대시보드</h1>
+            <span class="text-[11px] font-bold bg-sky-400/25 border border-sky-200/40 text-sky-50 px-2.5 py-0.5 rounded-full">v3.0 · 기상예보 연계</span>
+          </div>
+          <div class="flex items-center gap-2 text-xs text-tealdeep-100 mt-0.5 flex-wrap">
+            <span>강릉시청 환경과 습지보전팀 실무용</span>
+            <span class="text-white/30">|</span>
+            <span id="dataSourceBadge" class="inline-flex items-center gap-1.5 font-semibold text-white bg-white/10 px-2 py-0.5 rounded-full">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
+              내장 샘플 (36건)
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 우측 액션 버튼 -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="refreshWeatherBtn" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-tealdeep-500 hover:bg-sky-600 text-white border border-white/20 shadow-sm transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          기상 새로고침
+        </button>
+
+        <button id="openSheetsModalBtn" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2 1 3 3 3h10c2 0 3-1 3-3V7c0-2-1-3-3-3H7C5 4 4 5 4 7z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 11h16M9 4v16" />
+          </svg>
+          구글 시트 연동
+        </button>
+
+        <label for="csvFileInput"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/25 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M17 8l-5-5-5 5M12 3v12" />
+          </svg>
+          CSV 업로드
+        </label>
+        <input id="csvFileInput" type="file" accept=".csv,text/csv" class="hidden" />
+      </div>
+    </div>
+
+    <!-- 글로벌 필터 바 -->
+    <div class="bg-white border-b border-slate-300 text-slate-700 shadow-sm">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-bold text-tealdeep-700 flex items-center gap-1 mr-1">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+            </svg>
+            측정지점
+          </span>
+          <select id="siteFilter" class="text-xs sm:text-sm font-semibold bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-tealdeep-900 focus:outline-none focus:ring-2 focus:ring-tealdeep-500 cursor-pointer">
+            <option value="ALL">전체 (4개 지점)</option>
+            <option value="수질측정망#462">수질측정망#462 (자연보호헌장비 앞)</option>
+            <option value="수질측정망#463">수질측정망#463 (홍장암 앞)</option>
+            <option value="수질측정망#464">수질측정망#464 (경호교)</option>
+            <option value="경포호#01">경포호#01 (물레방아쉼터)</option>
+          </select>
+
+          <div class="h-5 w-px bg-slate-300 hidden sm:block mx-1"></div>
+
+          <span class="text-xs font-bold text-tealdeep-700 mr-1">연도</span>
+          <div class="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-0.5" role="group">
+            <button type="button" data-year="ALL" class="year-btn px-3 py-1 text-xs font-bold rounded-md transition cursor-pointer bg-tealdeep-600 text-white shadow-sm">전체(2025~2026)</button>
+            <button type="button" data-year="2025" class="year-btn px-3 py-1 text-xs font-bold rounded-md transition cursor-pointer text-slate-600 hover:text-tealdeep-800">2025년</button>
+            <button type="button" data-year="2026" class="year-btn px-3 py-1 text-xs font-bold rounded-md transition cursor-pointer text-slate-600 hover:text-tealdeep-800">2026년</button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between md:justify-end gap-3 text-xs">
+          <span id="filteredCountText" class="font-semibold text-slate-600">조회: 36건</span>
+          <button id="downloadTemplateBtn" type="button" class="text-tealdeep-700 hover:text-tealdeep-900 font-semibold underline cursor-pointer">
+            샘플 CSV 양식
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 토스트 알림 -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full px-4 pointer-events-none"></div>
+
+  <main class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-5 space-y-6 flex-1">
+
+    <!-- 2. 실시간 기상 현황 & 7일 기상예보 기반 수질 위험도 섹션 -->
+    <section aria-label="실시간 기상 및 7일 예보" class="space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="w-1.5 h-5 bg-tealdeep-500 rounded-full"></span>
+          <h2 class="text-base font-bold text-tealdeep-900">실시간 경포호 기상 현황 &amp; 향후 7일 수질 위험도 예보</h2>
+          <span id="weatherStatusBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600">불러오는 중...</span>
+        </div>
+        <span id="weatherUpdatedAt" class="text-xs text-slate-500">좌표: 위도 37.7925, 경도 128.8967 (Open-Meteo)</span>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- 실시간 기상 카드 (4칸) -->
+        <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-300 shadow-sm p-4 sm:p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <span class="text-xs font-bold text-tealdeep-700 bg-tealdeep-50 border border-tealdeep-100 px-2.5 py-1 rounded-full">실시간 경포호 기상</span>
+              <span id="weatherCurrentRiskBadge" class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">예보 안정</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 mt-2">
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                <div class="text-[11px] font-semibold text-slate-500">현재 기온</div>
+                <div class="text-2xl font-extrabold text-tealdeep-900 mt-0.5"><span id="curTemp">-</span><span class="text-xs font-semibold text-slate-500 ml-0.5">℃</span></div>
+              </div>
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                <div class="text-[11px] font-semibold text-slate-500">현재 강수량</div>
+                <div class="text-2xl font-extrabold text-sky-700 mt-0.5"><span id="curRain">-</span><span class="text-xs font-semibold text-slate-500 ml-0.5">mm</span></div>
+              </div>
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                <div class="text-[11px] font-semibold text-slate-500">풍속 (수층 혼합)</div>
+                <div class="text-2xl font-extrabold text-slate-800 mt-0.5"><span id="curWind">-</span><span class="text-xs font-semibold text-slate-500 ml-0.5">m/s</span></div>
+              </div>
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                <div class="text-[11px] font-semibold text-slate-500">상대 습도</div>
+                <div class="text-2xl font-extrabold text-tealdeep-700 mt-0.5"><span id="curHumid">-</span><span class="text-xs font-semibold text-slate-500 ml-0.5">%</span></div>
+              </div>
+            </div>
+          </div>
+
+          <button id="applyWeatherTopBtn" type="button"
+            class="mt-4 w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-tealdeep-600 hover:bg-tealdeep-700 text-white shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            현재·예보 기상 → 시뮬레이터 자동 입력
+          </button>
+        </div>
+
+        <!-- 7일 복합 차트 (8칸) -->
+        <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-300 shadow-sm p-4 sm:p-5 flex flex-col">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+            <div>
+              <h3 class="text-sm font-bold text-tealdeep-900">7일 기상예보 및 예측 수질 위험도 복합 추이</h3>
+              <p class="text-[11px] text-slate-500">최고기온(선), 강수량(막대), 일사량·풍속 기반 예측 위험점수(점선, 0~100)</p>
+            </div>
+            <div class="flex items-center gap-2 text-[10px] font-bold">
+              <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">안정 &lt;35</span>
+              <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-800">관심 35+</span>
+              <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800">주의 55+</span>
+              <span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800">경계 75+</span>
+            </div>
+          </div>
+          <div class="relative w-full h-56 sm:h-64 flex-1">
+            <canvas id="weatherForecastChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- 7일 예보 수질 위험도 및 선제 대응 표 -->
+      <div class="bg-white rounded-2xl border border-slate-300 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto custom-scrollbar">
+          <table class="min-w-full divide-y divide-slate-200 text-xs">
+            <thead class="bg-slate-100 text-slate-700 font-bold">
+              <tr>
+                <th class="px-3.5 py-2.5 text-left whitespace-nowrap">예보 일자</th>
+                <th class="px-3 py-2.5 text-right whitespace-nowrap">최저/최고 기온</th>
+                <th class="px-3 py-2.5 text-right whitespace-nowrap">강수량</th>
+                <th class="px-3 py-2.5 text-right whitespace-nowrap">일사량</th>
+                <th class="px-3 py-2.5 text-right whitespace-nowrap">최대풍속</th>
+                <th class="px-3 py-2.5 text-center whitespace-nowrap">예측 위험도</th>
+                <th class="px-3.5 py-2.5 text-left whitespace-nowrap">권장 선제 대응 조치</th>
+              </tr>
+            </thead>
+            <tbody id="forecastTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 7개 핵심 수질 지표 KPI 카드 -->
+    <section aria-label="7개 핵심 수질 지표">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-bold text-tealdeep-900 flex items-center gap-2">
+          <span class="w-1.5 h-5 bg-tealdeep-600 rounded-full"></span>
+          핵심 수질 지표 현황 (선택 지점·연도 평균)
+        </h2>
+        <span id="kpiScopeText" class="text-xs font-semibold text-slate-500">전체 4개 지점 · 2025~2026년</span>
+      </div>
+      <div id="kpiGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3"></div>
+    </section>
+
+    <!-- 4. 수질 분석 차트 영역 (시계열 + 4개 지점 비교 + 2025 vs 2026 비교) -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- 시계열 추이 차트 -->
+      <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-300 shadow-sm p-4 sm:p-5 flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-base font-bold text-tealdeep-900 flex items-center gap-2">
+              <span class="w-1.5 h-5 bg-tealdeep-600 rounded-full"></span>
+              항목별 시계열 추이
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">드롭다운으로 7개 지표별 추이와 주의 기준선(점선)을 확인합니다.</p>
+          </div>
+          <select id="trendMetricSelect" class="text-xs font-bold border border-slate-300 rounded-lg px-3 py-1.5 bg-slate-50 text-tealdeep-900 focus:outline-none focus:ring-2 focus:ring-tealdeep-500 cursor-pointer">
+            <option value="DO">DO (용존산소, mg/L)</option>
+            <option value="BOD">BOD (mg/L)</option>
+            <option value="TOC">TOC (mg/L)</option>
+            <option value="TN">TN (총질소, mg/L)</option>
+            <option value="TP">TP (총인, mg/L)</option>
+            <option value="SS">SS (부유물질, mg/L)</option>
+            <option value="Chl-a" selected>Chl-a (클로로필-a, mg/m³)</option>
+          </select>
+        </div>
+        <div class="relative w-full h-64 sm:h-72 flex-1">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- 2025 vs 2026 연도별 비교 -->
+      <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-300 shadow-sm p-4 sm:p-5 flex flex-col">
+        <div class="mb-3">
+          <h3 class="text-base font-bold text-tealdeep-900 flex items-center gap-2">
+            <span class="w-1.5 h-5 bg-tealdeep-500 rounded-full"></span>
+            연도별 평균 비교 (2025 vs 2026)
+          </h3>
+          <p class="text-xs text-slate-500 mt-0.5">TP는 시각화 편의를 위해 ×100 환산 값으로 표시됩니다.</p>
+        </div>
+        <div class="relative w-full h-64 sm:h-72 flex-1">
+          <canvas id="yearCompareChart"></canvas>
+        </div>
+      </div>
+
+      <!-- 4개 지점별 평균 비교 -->
+      <div class="lg:col-span-12 bg-white rounded-2xl border border-slate-300 shadow-sm p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 class="text-base font-bold text-tealdeep-900 flex items-center gap-2">
+              <span class="w-1.5 h-5 bg-emerald-600 rounded-full"></span>
+              경포호 4개 지점별 평균 비교 (#462 · #463 · #464 · 경포호#01)
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">지점별 오염도 편차를 파악하여 현장 채수 및 해조류 제거 우선순위를 설정합니다.</p>
+          </div>
+          <div class="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-0.5 flex-wrap">
+            <button type="button" data-group="chla" class="site-chart-btn px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer bg-tealdeep-600 text-white shadow-sm">Chl-a</button>
+            <button type="button" data-group="nutrients" class="site-chart-btn px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer text-slate-600 hover:text-tealdeep-800">TN / TP 영양염류</button>
+            <button type="button" data-group="organic" class="site-chart-btn px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer text-slate-600 hover:text-tealdeep-800">DO / BOD / TOC / SS</button>
+          </div>
+        </div>
+        <div class="relative w-full h-60 sm:h-64">
+          <canvas id="siteCompareChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. 예측 시뮬레이터 & 현장 대응 체크리스트 -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-300 shadow-sm p-4 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-5">
+          <div>
+            <h3 class="text-base font-bold text-tealdeep-900 flex items-center gap-2">
+              <span class="w-1.5 h-5 bg-tealdeep-600 rounded-full"></span>
+              수질 위험도 예측 시뮬레이터
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">기상·일사·풍속·해수 유입 조건을 조합해 Chl-a·DO 위험도를 모의 예측합니다.</p>
+          </div>
+          <button id="applyWeatherSimBtn" type="button"
+            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-tealdeep-500 hover:bg-tealdeep-600 text-white shadow-sm transition cursor-pointer shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            현재·예보 기상 자동 입력
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="space-y-3.5">
+            <div>
+              <div class="flex justify-between text-xs font-bold mb-1">
+                <label for="simTemp" class="text-slate-700">기온</label>
+                <span id="simTempVal" class="text-tealdeep-700">18 ℃</span>
+              </div>
+              <input id="simTemp" type="range" min="-10" max="38" step="1" value="18" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-bold mb-1">
+                <label for="simRain" class="text-slate-700">강수량 (일 누적)</label>
+                <span id="simRainVal" class="text-tealdeep-700">10 mm</span>
+              </div>
+              <input id="simRain" type="range" min="0" max="120" step="1" value="10" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-bold mb-1">
+                <label for="simRad" class="text-slate-700">일조/일사량</label>
+                <span id="simRadVal" class="text-tealdeep-700">14.0 MJ/m²</span>
+              </div>
+              <input id="simRad" type="range" min="1" max="32" step="0.5" value="14" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-bold mb-1">
+                <label for="simWind" class="text-slate-700">풍속 (낮을수록 정체 위험↑)</label>
+                <span id="simWindVal" class="text-tealdeep-700">3.5 m/s</span>
+              </div>
+              <input id="simWind" type="range" min="0" max="15" step="0.5" value="3.5" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-bold mb-1">
+                <label for="simSeawater" class="text-slate-700">해수 유입 / 염분 교환 영향</label>
+                <span id="simSeawaterVal" class="text-tealdeep-700">50 %</span>
+              </div>
+              <input id="simSeawater" type="range" min="0" max="100" step="5" value="50" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer" />
+            </div>
+          </div>
+
+          <!-- 시뮬레이션 결과 패널 -->
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-bold text-slate-500">모의 예측 등급</span>
+                <span id="predLevelBadge" class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-sky-100 text-sky-800">관심</span>
+              </div>
+
+              <div class="mb-4">
+                <div class="flex items-end justify-between mb-1">
+                  <span class="text-xs font-medium text-slate-600">종합 위험 점수</span>
+                  <span class="text-2xl font-extrabold text-tealdeep-900"><span id="predScore">42</span><span class="text-xs font-semibold text-slate-500 ml-0.5">/100</span></span>
+                </div>
+                <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+                  <div id="predScoreBar" class="h-full bg-sky-500 transition-all duration-300 rounded-full" style="width: 42%;"></div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5">
+                <div class="bg-white rounded-xl p-3 border border-slate-200">
+                  <div class="text-[11px] text-slate-500 font-semibold">예상 Chl-a 추세</div>
+                  <div id="predChla" class="text-base sm:text-lg font-extrabold text-tealdeep-900 mt-0.5">-</div>
+                  <div id="predChlaDiff" class="text-[11px] font-semibold">-</div>
+                </div>
+                <div class="bg-white rounded-xl p-3 border border-slate-200">
+                  <div class="text-[11px] text-slate-500 font-semibold">예상 DO 위험</div>
+                  <div id="predDO" class="text-base sm:text-lg font-extrabold text-tealdeep-900 mt-0.5">-</div>
+                  <div id="predDODiff" class="text-[11px] font-semibold">-</div>
+                </div>
+              </div>
+            </div>
+
+            <p id="predComment" class="text-[11px] text-slate-600 mt-3 pt-2.5 border-t border-slate-200 leading-relaxed">
+              선택 지점의 평균 수질과 입력 기상 조건을 반영한 간이 예측 모델입니다.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 현장 선제 대응 체크리스트 -->
+      <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-300 shadow-sm p-4 sm:p-6 flex flex-col">
+        <div class="flex items-start justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-base font-bold text-tealdeep-900 flex items-center gap-2">
+              <span class="w-1.5 h-5 bg-tealdeep-600 rounded-full"></span>
+              현장 선제 대응 체크리스트
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">시뮬레이션 등급에 따라 권장 조치 항목이 자동 전환됩니다.</p>
+          </div>
+          <span id="checklistLevelBadge" class="shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold bg-sky-100 text-sky-800">관심 단계</span>
+        </div>
+
+        <div id="checklistItems" class="space-y-2.5 flex-1"></div>
+
+        <div class="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+          <span id="checklistProgressText">완료 0 / 0건</span>
+          <button id="clearChecklistBtn" type="button" class="text-slate-500 hover:text-tealdeep-900 underline cursor-pointer">체크 초기화</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. 하단 측정 데이터 이력 테이블 -->
+    <section class="bg-white rounded-2xl border border-slate-300 shadow-sm p-4 sm:p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+        <div>
+          <h3 class="text-base font-bold text-tealdeep-900 flex items-center gap-2">
+            <span class="w-1.5 h-5 bg-tealdeep-600 rounded-full"></span>
+            수질 측정 데이터 이력
+          </h3>
+          <p class="text-xs text-slate-500 mt-0.5">지점명·시료번호·비고 검색과 컬럼 정렬을 지원합니다.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="tableSearchInput" type="text" placeholder="지점명, 시료번호, 비고 검색..."
+            class="w-full sm:w-56 text-xs border border-slate-300 rounded-lg px-3 py-1.5 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-tealdeep-500" />
+          <span id="tableCountBadge" class="shrink-0 text-xs font-bold text-tealdeep-800 bg-tealdeep-50 border border-tealdeep-100 px-2.5 py-1.5 rounded-lg">0건</span>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto custom-scrollbar border border-slate-200 rounded-xl max-h-96">
+        <table class="min-w-full divide-y divide-slate-200 text-xs">
+          <thead class="bg-slate-100 text-slate-700 font-bold sticky top-0 z-10">
+            <tr>
+              <th data-sort="date" class="sort-th px-3 py-2.5 text-left whitespace-nowrap cursor-pointer hover:bg-slate-200">날짜 <span class="sort-arrow">▼</span></th>
+              <th class="px-3 py-2.5 text-left whitespace-nowrap">시료번호</th>
+              <th class="px-3 py-2.5 text-left whitespace-nowrap">측정지점</th>
+              <th data-sort="DO" class="sort-th px-2.5 py-2.5 text-right whitespace-nowrap cursor-pointer hover:bg-slate-200">DO <span class="sort-arrow"></span></th>
+              <th class="px-2.5 py-2.5 text-right whitespace-nowrap">BOD</th>
+              <th class="px-2.5 py-2.5 text-right whitespace-nowrap">TOC</th>
+              <th class="px-2.5 py-2.5 text-right whitespace-nowrap">TN</th>
+              <th class="px-2.5 py-2.5 text-right whitespace-nowrap">TP</th>
+              <th class="px-2.5 py-2.5 text-right whitespace-nowrap">SS</th>
+              <th data-sort="Chl-a" class="sort-th px-2.5 py-2.5 text-right whitespace-nowrap cursor-pointer hover:bg-slate-200">Chl-a <span class="sort-arrow"></span></th>
+              <th class="px-3 py-2.5 text-left whitespace-nowrap">비고</th>
+            </tr>
+          </thead>
+          <tbody id="dataTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="bg-white border-t border-slate-300 mt-4">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+      <p>강릉시청 환경과 습지보전팀 실무용 · AI 기반 경포호 수질 선제 대응 대시보드 v3.0 (기상·예보 연계형)</p>
+      <p class="text-slate-400">Open-Meteo 무료 기상 API + Google Sheets 무예산 연동 + PWA</p>
+    </div>
+  </footer>
+
+  <!-- 모달: Google Sheets 연동 & Apps Script 코드 복사 -->
+  <div id="sheetsModal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-300">
+      <div class="bg-tealdeep-600 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="font-bold text-sm sm:text-base">Google Sheets 자동 연동 설정 (무예산)</h3>
+        <button id="closeSheetsModalBtn" type="button" class="text-white/80 hover:text-white text-xl font-bold cursor-pointer leading-none">×</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto custom-scrollbar space-y-4 text-xs sm:text-sm">
+        <div class="space-y-2">
+          <label for="sheetsUrlInput" class="block font-bold text-tealdeep-900">Google Apps Script 웹앱 URL</label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="sheetsUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec"
+              class="flex-1 text-xs border border-slate-300 rounded-lg px-3 py-2 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-tealdeep-500" />
+            <button id="syncSheetsBtn" type="button"
+              class="px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer shrink-0">
+              지금 동기화
+            </button>
+          </div>
+          <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+            <input id="autoLoadSheetsChk" type="checkbox" class="accent-tealdeep-600 rounded" />
+            URL을 브라우저(localStorage)에 저장하고 재접속 시 자동 불러오기
+          </label>
+          <div id="sheetsSyncStatus" class="text-xs font-medium hidden p-2.5 rounded-lg"></div>
+        </div>
+
+        <hr class="border-slate-200" />
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h4 class="font-bold text-tealdeep-900 text-xs sm:text-sm">Apps Script `doGet()` 연동 코드</h4>
+            <button id="copyScriptBtn" type="button"
+              class="px-3 py-1 rounded-md text-xs font-bold bg-tealdeep-600 hover:bg-tealdeep-700 text-white transition cursor-pointer">
+              코드 복사
+            </button>
+          </div>
+          <pre id="appsScriptCode" class="bg-slate-900 text-slate-100 p-3.5 rounded-xl text-[11px] leading-relaxed overflow-x-auto custom-scrollbar">function doGet() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName('CSV업로드용') || ss.getSheets()[0];
+  var values = sheet.getDataRange().getDisplayValues();
+  var headers = values[0];
+  var rows = [];
+  for (var i = 1; i &lt; values.length; i++) {
+    if (!values[i][0]) continue;
+    var obj = {};
+    for (var j = 0; j &lt; headers.length; j++) {
+      obj[String(headers[j]).trim()] = values[i][j];
+    }
+    rows.push(obj);
+  }
+  return ContentService.createTextOutput(JSON.stringify(rows))
+    .setMimeType(ContentService.MimeType.JSON);
+}</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 인라인 PWA Manifest 등록 (Data URI)
+    // =========================================================================
+    (function registerInlineManifest() {
+      try {
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="36" fill="#1B4965"/><path d="M40 112c16-18 32-18 48 0s32 18 48 0 16-18 16-18" stroke="#ffffff" stroke-width="14" stroke-linecap="round" fill="none"/><path d="M40 140c16-18 32-18 48 0s32 18 48 0 16-18 16-18" stroke="#7CC6FE" stroke-width="10" stroke-linecap="round" fill="none"/><circle cx="96" cy="62" r="20" fill="#34D399"/></svg>`;
+        const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+        const manifest = {
+          name: 'AI 기반 경포호 수질 선제 대응 대시보드 v3.0',
+          short_name: '경포호 수질AI',
+          start_url: '.',
+          display: 'standalone',
+          background_color: '#F8FAFC',
+          theme_color: '#1B4965',
+          icons: [
+            { src: iconUrl, sizes: '192x192', type: 'image/svg+xml' },
+            { src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }
+          ]
+        };
+        document.getElementById('pwa-manifest').setAttribute(
+          'href',
+          'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest))
+        );
+      } catch (e) {}
+    })();
+
+    // =========================================================================
+    // 2. 기준 데이터 및 내장 샘플 (2025~2026년 4개 지점 36건)
+    // =========================================================================
+    const SITES = [
+      { id: '수질측정망#462', name: '자연보호헌장비 앞', short: '#462 헌장비' },
+      { id: '수질측정망#463', name: '홍장암 앞', short: '#463 홍장암' },
+      { id: '수질측정망#464', name: '경호교', short: '#464 경호교' },
+      { id: '경포호#01',     name: '물레방아쉼터', short: '#01 물레방아' }
+    ];
+
+    const METRICS = [
+      { key: 'DO',    label: 'DO',    name: '용존산소',     unit: 'mg/L',  dir: 'low-bad',  good: 7.5,  caution: 5.0,  line: 5.0,  color: '#0284C7', dec: 2 },
+      { key: 'BOD',   label: 'BOD',   name: 'BOD',          unit: 'mg/L',  dir: 'high-bad', good: 3.0,  caution: 7.0,  line: 5.0,  color: '#1B4965', dec: 2 },
+      { key: 'TOC',   label: 'TOC',   name: '총유기탄소',   unit: 'mg/L',  dir: 'high-bad', good: 3.0,  caution: 5.0,  line: 4.5,  color: '#4F46E5', dec: 2 },
+      { key: 'TN',    label: 'TN',    name: '총질소',       unit: 'mg/L',  dir: 'high-bad', good: 0.6,  caution: 1.0,  line: 1.0,  color: '#2563EB', dec: 3 },
+      { key: 'TP',    label: 'TP',    name: '총인',         unit: 'mg/L',  dir: 'high-bad', good: 0.05, caution: 0.10, line: 0.10, color: '#D97706', dec: 3 },
+      { key: 'SS',    label: 'SS',    name: '부유물질',     unit: 'mg/L',  dir: 'high-bad', good: 12.0, caution: 25.0, line: 25.0, color: '#64748B', dec: 1 },
+      { key: 'Chl-a', label: 'Chl-a', name: '클로로필-a',   unit: 'mg/m³', dir: 'high-bad', good: 15.0, caution: 25.0, line: 25.0, color: '#059669', dec: 1 }
+    ];
+
+    const SAMPLE_DATA = [
+      { date:'2025-02-18', siteId:'수질측정망#462', siteName:'자연보호헌장비 앞', DO:12.4, BOD:2.1, TOC:2.1, TN:0.42, TP:0.032, SS:6.4,  'Chl-a':6.2,  note:'동절기 정기' },
+      { date:'2025-02-18', siteId:'수질측정망#463', siteName:'홍장암 앞',       DO:11.9, BOD:2.5, TOC:2.3, TN:0.48, TP:0.036, SS:7.2,  'Chl-a':7.4,  note:'동절기 정기' },
+      { date:'2025-02-18', siteId:'수질측정망#464', siteName:'경호교',           DO:12.8, BOD:1.4, TOC:1.8, TN:0.35, TP:0.025, SS:4.8,  'Chl-a':4.1,  note:'해수 유입 양호' },
+      { date:'2025-02-18', siteId:'경포호#01',     siteName:'물레방아쉼터',     DO:11.2, BOD:3.2, TOC:2.7, TN:0.58, TP:0.045, SS:9.5,  'Chl-a':11.5, note:'동절기 정기' },
+      { date:'2025-04-16', siteId:'수질측정망#462', siteName:'자연보호헌장비 앞', DO:10.6, BOD:4.8, TOC:3.2, TN:0.69, TP:0.064, SS:14.2, 'Chl-a':18.4, note:'수온 상승기' },
+      { date:'2025-04-16', siteId:'수질측정망#463', siteName:'홍장암 앞',       DO:10.1, BOD:5.3, TOC:3.5, TN:0.76, TP:0.072, SS:16.8, 'Chl-a':22.1, note:'봄철 조류 증가' },
+      { date:'2025-04-16', siteId:'수질측정망#464', siteName:'경호교',           DO:11.0, BOD:3.8, TOC:2.9, TN:0.61, TP:0.052, SS:11.6, 'Chl-a':14.8, note:'정기 측정' },
+      { date:'2025-04-16', siteId:'경포호#01',     siteName:'물레방아쉼터',     DO:9.5,  BOD:6.2, TOC:3.9, TN:0.88, TP:0.085, SS:21.4, 'Chl-a':28.6, note:'정체 구간 주의' },
+      { date:'2025-06-19', siteId:'수질측정망#462', siteName:'자연보호헌장비 앞', DO:8.9,  BOD:7.4, TOC:4.2, TN:0.96, TP:0.098, SS:24.5, 'Chl-a':34.2, note:'초여름 조류 관찰' },
+      { date:'2025-06-19', siteId:'수질측정망#463', siteName:'홍장암 앞',       DO:8.4,  BOD:8.2, TOC:4.5, TN:1.12, TP:0.118, SS:27.8, 'Chl-a':41.5, note:'갈대 인근' },
+      { date:'2025-06-19', siteId:'수질측정망#464', siteName:'경호교',           DO:9.4,  BOD:6.1, TOC:3.7, TN:0.82, TP:0.084, SS:19.2, 'Chl-a':26.8, note:'정기 측정' },
+      { date:'2025-06-19', siteId:'경포호#01',     siteName:'물레방아쉼터',     DO:7.8,  BOD:9.5, TOC:4.8, TN:1.34, TP:0.142, SS:32.1, 'Chl-a':49.2, note:'해조류 번식 주의' },
+      { date:'2025-08-21', siteId:'수질측정망#462', siteName:'자연보호헌장비 앞', DO:7.1,  BOD:10.2, TOC:5.0, TN:1.48, TP:0.155, SS:35.4, 'Chl-a':56.8, note:'고수온기' },
+      { date:'2025-08-21', siteId:'수질측정망#463', siteName:'홍장암 앞',       DO:6.6,  BOD:11.4, TOC:5.3, TN:1.68, TP:0.178, SS:38.2, 'Chl-a':64.3, note:'해조류 제거 작업' },
+      { date:'2025-08-21', siteId:'수질측정망#464', siteName:'경호교',           DO:7.9,  BOD:8.6,  TOC:4.4, TN:1.18, TP:0.125, SS:29.5, 'Chl-a':44.1, note:'고수온기' },
+      { date:'2025-08-21', siteId:'경포호#01',     siteName:'물레방아쉼터',     DO:6.2,  BOD:12.6, TOC:5.5, TN:1.95, TP:0.198, SS:41.0, 'Chl-a':72.4, note:'정체·악취 예찰' },
+      { date:'2025-10-15', siteId:'수질측정망#462', siteName:'자연보호헌장비 앞', DO:10.2, BOD:4.5, TOC:3.1, TN:0.65, TP:0.062, SS:13.8, 'Chl-a':17.2, note:'수온 하강 안정' },
+      { date:'2025-10-15', siteId:'수질측정망#463', siteName:'홍장암 앞',       DO:9.8,  BOD:5.0, TOC:3.4, TN:0.72, TP:0.070, SS:15.4, 'Chl-a':20.5, note:'정기 측정' },
+      { date:'2025-10-15', siteId:'수질측정망#464', siteName:'경호교',           DO:10.8, BOD:3.6, TOC:2.8, TN:0.55, TP:0.048, SS:10.9, 'Chl-a':13.4, note:'정기 측정' },
+      { date:'2025-10-15', siteId:'경포호#01',     siteName:'물레방아쉼터',     DO:9.2,  BOD:5.8, TOC:3.8, TN:0.84, TP:0.082, SS:19.0, 'Chl-a':24.8, note:'정기 측정' },
+      { date:'2025-12-10', siteId:'수질측정망#462', siteName:'자연보호헌장비 앞', DO:12.1, BOD:1.9, TOC:2.0, TN:0.38, TP:0.030, SS:5.5,  'Chl-a':5.1,  note:'동절기 양호' },
+      { date:'2025-12-10', siteId:'수질측정망#463', siteName:'홍장암 앞',       DO:11.6, BOD:2.4, TOC:2.2, TN:0.44, TP:0.035, SS:6.8,  'Chl-a':6.9,  note:'동절기 양호' },
+      { date:'2025-12-10', siteId:'수질측정망#464', siteName:'경호교',           DO:12.6, BOD:1.1, TOC:1.7, TN:0.29, TP:0.024, SS:3.2,  'Chl-a':3.4,  note:'동절기 양호' },
+      { date:'2025-12-10', siteId:'경포호#01',     siteName:'물레방아쉼터',     DO:11.1, BOD:2.9, TOC:2.5, TN:0.52, TP:0.042, SS:8.4,  'Chl-a':9.2,  note:'동절기 양호' },
+      { date:'2026-02-12', siteId:'수질측정망#462', siteName:'자연보호헌장비 앞', DO:11.8, BOD:2.6, TOC:2.4, TN:0.46, TP:0.038, SS:7.8,  'Chl-a':8.5,  note:'2026년 1차' },
+      { date:'2026-02-12', siteId:'수질측정망#463', siteName:'홍장암 앞',       DO:11.3, BOD:3.1, TOC:2.6, TN:0.52, TP:0.044, SS:9.2,  'Chl-a':10.8, note:'2026년 1차' },
+      { date:'2026-02-12', siteId:'수질측정망#464', siteName:'경호교',           DO:12.2, BOD:1.8, TOC:2.0, TN:0.38, TP:0.031, SS:5.4,  'Chl-a':5.9,  note:'2026년 1차' },
+      { date:'2026-02-12', siteId:'경포호#01',     siteName:'물레방아쉼터',     DO:10.7, BOD:3.6, TOC:2.9, TN:0.61, TP:0.052, SS:11.5, 'Chl-a':13.4, note:'2026년 1차' },
+      { date:'2026-04-14', siteId:'수질측정망#462', siteName:'자연보호헌장비 앞', DO:9.9,  BOD:5.4, TOC:3.5, TN:0.78, TP:0.075, SS:18.0, 'Chl-a':23.5, note:'수초 생육기' },
+      { date:'2026-04-14', siteId:'수질측정망#463', siteName:'홍장암 앞',       DO:9.3,  BOD:6.0, TOC:3.8, TN:0.86, TP:0.088, SS:21.2, 'Chl-a':27.9, note:'수초 생육기' },
+      { date:'2026-04-14', siteId:'수질측정망#464', siteName:'경호교',           DO:10.5, BOD:4.2, TOC:3.1, TN:0.66, TP:0.060, SS:14.5, 'Chl-a':18.1, note:'해수 유입 양호' },
+      { date:'2026-04-14', siteId:'경포호#01',     siteName:'물레방아쉼터',     DO:8.8,  BOD:6.9, TOC:4.1, TN:0.95, TP:0.096, SS:24.8, 'Chl-a':32.4, note:'모니터링 강화' },
+      { date:'2026-06-18', siteId:'수질측정망#462', siteName:'자연보호헌장비 앞', DO:8.6,  BOD:7.9, TOC:4.4, TN:1.05, TP:0.110, SS:26.5, 'Chl-a':38.6, note:'장마 전 점검' },
+      { date:'2026-06-18', siteId:'수질측정망#463', siteName:'홍장암 앞',       DO:8.0,  BOD:8.8, TOC:4.7, TN:1.22, TP:0.128, SS:29.8, 'Chl-a':44.2, note:'해조류 예찰' },
+      { date:'2026-06-18', siteId:'수질측정망#464', siteName:'경호교',           DO:9.1,  BOD:6.5, TOC:3.9, TN:0.88, TP:0.090, SS:22.0, 'Chl-a':30.1, note:'정기 측정' },
+      { date:'2026-06-18', siteId:'경포호#01',     siteName:'물레방아쉼터',     DO:7.4,  BOD:9.8, TOC:5.1, TN:1.45, TP:0.152, SS:34.2, 'Chl-a':52.8, note:'선제 대응 대기' }
+    ];
+
+    const CHECKLIST_MAP = {
+      '안정': [
+        '정기 수질 모니터링 일정 유지 및 측정 장비 점검',
+        '기상 예보(폭염·집중호우) 수시 확인 및 데이터 백업',
+        '호안 주변 수생식물·부유 쓰레기 일상 예찰'
+      ],
+      '관심': [
+        '경포호 4개 지점 육안 예찰 및 물색 변화 기록',
+        '기온 상승·강우에 따른 수질 변동 추이 확인',
+        '채수 장비 및 간이 수질측정기 가동 상태 사전 점검',
+        '부서 내 주간 수질 동향 요약 공유'
+      ],
+      '주의': [
+        '현장 채수 주기를 주 1~2회로 강화(Chl-a·DO 중점)',
+        '수초·해조류 제거 장비 대기 및 투입 우선순위 검토',
+        '수문 운영 및 해수 유입·물순환 상태 점검',
+        '비점오염원 유입 우려 구간 순찰 강화'
+      ],
+      '경계': [
+        '현장 즉시 출동 및 비상 채수·정밀 분석 가동',
+        '수초·해조류 제거 장비 및 인력 긴급 투입 실행',
+        '물순환 개선을 위한 수문 개폐 조정 및 관계기관 협조',
+        '악취·어류 폐사 방지 순찰 및 자문위원회 긴급 보고'
+      ]
+    };
+
+    // 전역 상태
+    let rawData = [...SAMPLE_DATA];
+    let selectedSite = 'ALL';
+    let selectedYear = 'ALL';
+    let selectedTrendMetric = 'Chl-a';
+    let selectedSiteChartGroup = 'chla';
+    let tableSortCol = 'date';
+    let tableSortDesc = true;
+    let checklistState = {};
+    let liveWeather = null;
+
+    let weatherForecastChart = null;
+    let trendChart = null;
+    let yearCompareChart = null;
+    let siteCompareChart = null;
+
+    // =========================================================================
+    // 3. 공통 유틸
+    // =========================================================================
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const bg = type === 'error' ? 'bg-rose-600' : type === 'success' ? 'bg-emerald-600' : 'bg-tealdeep-800';
+      el.className = `pointer-events-auto ${bg} text-white rounded-xl px-4 py-3 text-xs font-semibold shadow-lg flex items-center justify-between gap-3`;
+      el.innerHTML = `<span>${msg}</span><button class="text-white/80 hover:text-white font-bold cursor-pointer">×</button>`;
+      el.querySelector('button').onclick = () => el.remove();
+      container.appendChild(el);
+      setTimeout(() => { if (el.parentNode) el.remove(); }, 4500);
+    }
+
+    function avg(arr) {
+      const valid = arr.filter(v => v !== null && v !== undefined && !isNaN(v));
+      return valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : null;
+    }
+
+    function scoreToGrade(score) {
+      if (score >= 75) return { level: '경계', badge: 'bg-rose-100 text-rose-800', bar: 'bg-rose-500', tip: '해조류 제거 준비·비상 채수' };
+      if (score >= 55) return { level: '주의', badge: 'bg-amber-100 text-amber-800', bar: 'bg-amber-500', tip: '채수 강화·물순환 점검' };
+      if (score >= 35) return { level: '관심', badge: 'bg-sky-100 text-sky-800', bar: 'bg-sky-500', tip: '현장 예찰·변동 추이 확인' };
+      return { level: '안정', badge: 'bg-emerald-100 text-emerald-800', bar: 'bg-emerald-500', tip: '정기 모니터링 유지' };
+    }
+
+    function evalMetricGrade(metric, value) {
+      if (value === null || isNaN(value)) return { level: 'none', label: '-', badge: 'bg-slate-100 text-slate-500' };
+      if (metric.dir === 'low-bad') {
+        if (value >= metric.good) return { level: 'good', label: '양호', badge: 'bg-emerald-100 text-emerald-800' };
+        if (value >= metric.caution) return { level: 'caution', label: '주의', badge: 'bg-amber-100 text-amber-800' };
+        return { level: 'alert', label: '경계', badge: 'bg-rose-100 text-rose-800' };
+      } else {
+        if (value <= metric.good) return { level: 'good', label: '양호', badge: 'bg-emerald-100 text-emerald-800' };
+        if (value <= metric.caution) return { level: 'caution', label: '주의', badge: 'bg-amber-100 text-amber-800' };
+        return { level: 'alert', label: '경계', badge: 'bg-rose-100 text-rose-800' };
+      }
+    }
+
+    // 기상 조건 기반 위험도 점수 (풍속 낮을수록 정체 위험↑)
+    function calcWeatherRiskScore(tempMax, rainSum, radSum, windSpeed) {
+      const tempScore = Math.max(0, (tempMax - 8) * 1.45);
+      const rainScore = rainSum <= 15 ? 0 : rainSum <= 40 ? (rainSum - 15) * 0.45 : 11 + (rainSum - 40) * 0.35;
+      const radScore = Math.max(0, (radSum - 6) * 0.9);
+      const stagnationScore = windSpeed < 2.5 ? 18 : windSpeed < 4.5 ? 9 : windSpeed < 7 ? 3 : -6;
+      return Math.round(Math.max(5, Math.min(100, 15 + tempScore + rainScore + radScore + stagnationScore)));
+    }
+
+    // =========================================================================
+    // 4. Open-Meteo 실시간 기상 및 7일 예보 연동
+    // =========================================================================
+    function buildFallbackWeather() {
+      const today = new Date();
+      const time = [], tmax = [], tmin = [], rain = [], rad = [], wind = [];
+      const offsets = [
+        [6, -1, 0, 9.2, 4.1], [7, 0, 2.4, 8.1, 3.2], [5, -2, 0, 10.5, 5.4],
+        [4, -3, 0, 11.2, 6.0], [8, 1, 14.5, 5.4, 2.2], [7, 0, 0.5, 9.8, 2.9], [6, -1, 0, 10.4, 4.0]
+      ];
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(today);
+        d.setDate(today.getDate() + i);
+        time.push(d.toISOString().slice(0, 10));
+        tmax.push(offsets[i][0]);
+        tmin.push(offsets[i][1]);
+        rain.push(offsets[i][2]);
+        rad.push(offsets[i][3]);
+        wind.push(offsets[i][4]);
+      }
+      return {
+        isFallback: true,
+        updatedAt: '오프라인 예시 자료',
+        current: { temperature_2m: 4.5, precipitation: 0.0, wind_speed_10m: 3.4, relative_humidity_2m: 58 },
+        daily: { time, temperature_2m_max: tmax, temperature_2m_min: tmin, precipitation_sum: rain, shortwave_radiation_sum: rad, wind_speed_10m_max: wind }
+      };
+    }
+
+    async function fetchWeather() {
+      const badge = document.getElementById('weatherStatusBadge');
+      badge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600';
+      badge.textContent = '기상 조회 중...';
+
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=37.7925&longitude=128.8967'
+        + '&current=temperature_2m,precipitation,wind_speed_10m,relative_humidity_2m'
+        + '&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,shortwave_radiation_sum,wind_speed_10m_max'
+        + '&timezone=Asia%2FSeoul&forecast_days=7';
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const nowStr = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+        liveWeather = {
+          isFallback: false,
+          updatedAt: `최종 업데이트 ${nowStr}`,
+          current: json.current,
+          daily: json.daily
+        };
+        badge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+        badge.textContent = '실시간 연동 완료';
+      } catch (err) {
+        liveWeather = buildFallbackWeather();
+        badge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
+        badge.textContent = '오프라인 예시 기상';
+        showToast('Open-Meteo 연결이 원활하지 않아 예시 기상 데이터를 표시합니다.', 'info');
+      }
+
+      renderWeatherUI();
+    }
+
+    function renderWeatherUI() {
+      if (!liveWeather) return;
+      const c = liveWeather.current;
+      const d = liveWeather.daily;
+
+      document.getElementById('curTemp').textContent = Number(c.temperature_2m).toFixed(1);
+      document.getElementById('curRain').textContent = Number(c.precipitation).toFixed(1);
+      document.getElementById('curWind').textContent = Number(c.wind_speed_10m).toFixed(1);
+      document.getElementById('curHumid').textContent = Math.round(Number(c.relative_humidity_2m));
+      document.getElementById('weatherUpdatedAt').textContent = `${liveWeather.updatedAt} · 좌표 37.7925, 128.8967 (Open-Meteo)`;
+
+      const risks = d.time.map((_, i) =>
+        calcWeatherRiskScore(d.temperature_2m_max[i], d.precipitation_sum[i], d.shortwave_radiation_sum[i] ?? 10, d.wind_speed_10m_max[i])
+      );
+      const todayGrade = scoreToGrade(risks[0]);
+      const curBadge = document.getElementById('weatherCurrentRiskBadge');
+      curBadge.textContent = `금일 예보 ${todayGrade.level} (${risks[0]}점)`;
+      curBadge.className = `text-xs font-extrabold px-2.5 py-0.5 rounded-full ${todayGrade.badge}`;
+
+      // 7일 복합 차트
+      const ctx = document.getElementById('weatherForecastChart').getContext('2d');
+      if (weatherForecastChart) weatherForecastChart.destroy();
+      const shortDates = d.time.map(t => t.slice(5));
+
+      weatherForecastChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: shortDates,
+          datasets: [
+            {
+              type: 'bar',
+              label: '강수량 (mm)',
+              data: d.precipitation_sum,
+              backgroundColor: 'rgba(14, 165, 233, 0.45)',
+              borderColor: '#0284C7',
+              borderWidth: 1,
+              borderRadius: 4,
+              yAxisID: 'yRain',
+              order: 3
+            },
+            {
+              type: 'line',
+              label: '최고기온 (℃)',
+              data: d.temperature_2m_max,
+              borderColor: '#1B4965',
+              backgroundColor: '#1B4965',
+              borderWidth: 2.5,
+              tension: 0.3,
+              pointRadius: 4,
+              yAxisID: 'yTemp',
+              order: 2
+            },
+            {
+              type: 'line',
+              label: '예측 위험도 (0~100)',
+              data: risks,
+              borderColor: '#E11D48',
+              backgroundColor: 'rgba(225, 29, 72, 0.08)',
+              borderWidth: 2.2,
+              borderDash: [5, 4],
+              tension: 0.25,
+              pointRadius: 4,
+              fill: true,
+              yAxisID: 'yRisk',
+              order: 1
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'top', align: 'end', labels: { boxWidth: 12, font: { family: 'Noto Sans KR', size: 11 } } },
+            tooltip: { backgroundColor: '#0B202D', padding: 10, cornerRadius: 8 }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+            yTemp: { type: 'linear', position: 'left', title: { display: true, text: '기온(℃)', font: { size: 10 } }, grid: { color: '#F1F5F9' } },
+            yRain: { type: 'linear', position: 'right', beginAtZero: true, suggestedMax: 30, title: { display: true, text: '강수(mm)', font: { size: 10 } }, grid: { drawOnChartArea: false } },
+            yRisk: { type: 'linear', display: false, min: 0, max: 100 }
+          }
+        }
+      });
+
+      // 7일 예보 위험도 표
+      const tbody = document.getElementById('forecastTableBody');
+      tbody.innerHTML = '';
+      d.time.forEach((dt, i) => {
+        const sc = risks[i];
+        const g = scoreToGrade(sc);
+        const radVal = d.shortwave_radiation_sum[i] ?? 0;
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50 transition';
+        tr.innerHTML = `
+          <td class="px-3.5 py-2.5 font-bold text-tealdeep-900 whitespace-nowrap">${dt}${i === 0 ? ' <span class="text-[10px] text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded ml-1">오늘</span>' : ''}</td>
+          <td class="px-3 py-2.5 text-right whitespace-nowrap text-slate-700">${Number(d.temperature_2m_min[i]).toFixed(1)} / <strong>${Number(d.temperature_2m_max[i]).toFixed(1)}℃</strong></td>
+          <td class="px-3 py-2.5 text-right whitespace-nowrap ${d.precipitation_sum[i] >= 15 ? 'text-sky-700 font-bold' : 'text-slate-600'}">${Number(d.precipitation_sum[i]).toFixed(1)} mm</td>
+          <td class="px-3 py-2.5 text-right whitespace-nowrap text-slate-600">${Number(radVal).toFixed(1)} MJ/m²</td>
+          <td class="px-3 py-2.5 text-right whitespace-nowrap ${d.wind_speed_10m_max[i] < 2.5 ? 'text-amber-700 font-bold' : 'text-slate-600'}">${Number(d.wind_speed_10m_max[i]).toFixed(1)} m/s</td>
+          <td class="px-3 py-2.5 text-center whitespace-nowrap"><span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${g.badge}">${g.level} (${sc})</span></td>
+          <td class="px-3.5 py-2.5 text-slate-700 whitespace-nowrap font-medium">${g.tip}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function applyLiveWeatherToSimulator() {
+      if (!liveWeather) {
+        showToast('기상 데이터를 아직 불러오지 못했습니다.', 'error');
+        return;
+      }
+      const c = liveWeather.current;
+      const d = liveWeather.daily;
+      document.getElementById('simTemp').value = Math.max(-10, Math.min(38, Math.round(c.temperature_2m)));
+      document.getElementById('simRain').value = Math.max(0, Math.min(120, Math.round(d.precipitation_sum[0] || c.precipitation || 0)));
+      document.getElementById('simRad').value = Math.max(1, Math.min(32, Number((d.shortwave_radiation_sum[0] || 10).toFixed(1))));
+      document.getElementById('simWind').value = Math.max(0, Math.min(15, Number((c.wind_speed_10m || 3.0).toFixed(1))));
+      updateSimulation();
+      document.getElementById('simTemp').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      showToast('현재·금일 예보 기상 수치가 시뮬레이터에 자동 입력되었습니다.', 'success');
+    }
+
+    // =========================================================================
+    // 5. 수질 필터링 & KPI & 차트 렌더링
+    // =========================================================================
+    function getFilteredData() {
+      return rawData.filter(d => {
+        const ms = selectedSite === 'ALL' || d.siteId === selectedSite;
+        const my = selectedYear === 'ALL' || (d.date && d.date.startsWith(selectedYear));
+        return ms && my;
+      }).sort((a, b) => a.date.localeCompare(b.date));
+    }
+
+    function aggregateByDate(rows) {
+      const map = new Map();
+      rows.forEach(r => {
+        if (!map.has(r.date)) map.set(r.date, []);
+        map.get(r.date).push(r);
+      });
+      return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([date, list]) => {
+        const out = { date };
+        METRICS.forEach(m => { out[m.key] = avg(list.map(x => Number(x[m.key]))); });
+        return out;
+      });
+    }
+
+    function renderKPIs(filtered) {
+      const siteTxt = selectedSite === 'ALL' ? '전체 4개 지점' : (SITES.find(s => s.id === selectedSite)?.name || selectedSite);
+      const yearTxt = selectedYear === 'ALL' ? '2025~2026년' : `${selectedYear}년`;
+      document.getElementById('kpiScopeText').textContent = `${siteTxt} · ${yearTxt}`;
+      document.getElementById('filteredCountText').textContent = `조회: ${filtered.length}건`;
+
+      const grid = document.getElementById('kpiGrid');
+      grid.innerHTML = '';
+      METRICS.forEach(m => {
+        const mean = avg(filtered.map(d => Number(d[m.key])));
+        const g = evalMetricGrade(m, mean);
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl border border-slate-300 p-3.5 shadow-sm hover:shadow-md transition cursor-pointer flex flex-col justify-between';
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-1">
+            <div>
+              <div class="text-xs font-extrabold text-tealdeep-900">${m.label}</div>
+              <div class="text-[11px] text-slate-500">${m.name}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${g.badge}">${g.label}</span>
+          </div>
+          <div class="mt-3 flex items-baseline gap-1">
+            <span class="text-xl sm:text-2xl font-extrabold text-slate-900">${mean != null ? mean.toFixed(m.dec) : '-'}</span>
+            <span class="text-[10px] font-semibold text-slate-400">${m.unit}</span>
+          </div>
+        `;
+        card.addEventListener('click', () => {
+          selectedTrendMetric = m.key;
+          document.getElementById('trendMetricSelect').value = m.key;
+          renderTrendChart(filtered);
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    function renderTrendChart(filtered) {
+      const series = aggregateByDate(filtered);
+      const metric = METRICS.find(m => m.key === selectedTrendMetric);
+      const ctx = document.getElementById('trendChart').getContext('2d');
+      if (trendChart) trendChart.destroy();
+
+      trendChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: series.map(d => d.date),
+          datasets: [
+            {
+              label: `${metric.label} (${metric.unit})`,
+              data: series.map(d => d[metric.key] != null ? Number(d[metric.key].toFixed(metric.dec)) : null),
+              borderColor: metric.color,
+              backgroundColor: metric.color + '1A',
+              borderWidth: 2.5,
+              tension: 0.3,
+              fill: true,
+              pointRadius: 4,
+              pointBackgroundColor: '#fff',
+              pointBorderWidth: 2
+            },
+            {
+              label: `주의 기준선 (${metric.line} ${metric.unit})`,
+              data: series.map(() => metric.line),
+              borderColor: '#E11D48',
+              borderWidth: 1.8,
+              borderDash: [6, 5],
+              pointRadius: 0,
+              fill: false
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'top', align: 'end', labels: { boxWidth: 12, font: { family: 'Noto Sans KR', size: 11 } } },
+            tooltip: { backgroundColor: '#0B202D', padding: 10, cornerRadius: 8 }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+            y: { beginAtZero: metric.key !== 'DO', grid: { color: '#F1F5F9' }, ticks: { font: { size: 11 } } }
+          }
+        }
+      });
+    }
+
+    function renderYearCompareChart() {
+      const rows = rawData.filter(d => selectedSite === 'ALL' || d.siteId === selectedSite);
+      const r25 = rows.filter(d => d.date.startsWith('2025'));
+      const r26 = rows.filter(d => d.date.startsWith('2026'));
+      const keys = ['DO', 'BOD', 'TOC', 'TN', 'TP', 'SS', 'Chl-a'];
+      const labels = ['DO', 'BOD', 'TOC', 'TN', 'TP(×100)', 'SS', 'Chl-a'];
+
+      const calc = (arr) => keys.map(k => {
+        const v = avg(arr.map(x => Number(x[k])));
+        return v == null ? 0 : Number((k === 'TP' ? v * 100 : v).toFixed(2));
+      });
+
+      const ctx = document.getElementById('yearCompareChart').getContext('2d');
+      if (yearCompareChart) yearCompareChart.destroy();
+      yearCompareChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: '2025년 평균', data: calc(r25), backgroundColor: '#94A3B8', borderRadius: 4 },
+            { label: '2026년 평균', data: calc(r26), backgroundColor: '#1B4965', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'top', align: 'end', labels: { boxWidth: 12, font: { family: 'Noto Sans KR', size: 11 } } } },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+            y: { beginAtZero: true, grid: { color: '#F1F5F9' }, ticks: { font: { size: 11 } } }
+          }
+        }
+      });
+    }
+
+    function renderSiteCompareChart() {
+      const rows = rawData.filter(d => selectedYear === 'ALL' || d.date.startsWith(selectedYear));
+      const labels = SITES.map(s => s.short);
+      let datasets = [];
+
+      if (selectedSiteChartGroup === 'chla') {
+        datasets = [{
+          label: 'Chl-a 평균 (mg/m³)',
+          data: SITES.map(s => Number((avg(rows.filter(r => r.siteId === s.id).map(r => Number(r['Chl-a']))) || 0).toFixed(1))),
+          backgroundColor: ['#0D9488', '#2C6E91', '#1B4965', '#D97706'],
+          borderRadius: 6
+        }];
+      } else if (selectedSiteChartGroup === 'nutrients') {
+        datasets = [
+          { label: 'TN (mg/L)', data: SITES.map(s => Number((avg(rows.filter(r => r.siteId === s.id).map(r => Number(r.TN))) || 0).toFixed(3))), backgroundColor: '#2563EB', borderRadius: 4 },
+          { label: 'TP×10 (환산)', data: SITES.map(s => Number(((avg(rows.filter(r => r.siteId === s.id).map(r => Number(r.TP))) || 0) * 10).toFixed(3))), backgroundColor: '#F59E0B', borderRadius: 4 }
+        ];
+      } else {
+        datasets = [
+          { label: 'DO',  data: SITES.map(s => Number((avg(rows.filter(r => r.siteId === s.id).map(r => Number(r.DO))) || 0).toFixed(2))),  backgroundColor: '#0284C7', borderRadius: 4 },
+          { label: 'BOD', data: SITES.map(s => Number((avg(rows.filter(r => r.siteId === s.id).map(r => Number(r.BOD))) || 0).toFixed(2))), backgroundColor: '#1B4965', borderRadius: 4 },
+          { label: 'TOC', data: SITES.map(s => Number((avg(rows.filter(r => r.siteId === s.id).map(r => Number(r.TOC))) || 0).toFixed(2))), backgroundColor: '#6366F1', borderRadius: 4 },
+          { label: 'SS',  data: SITES.map(s => Number((avg(rows.filter(r => r.siteId === s.id).map(r => Number(r.SS))) || 0).toFixed(1))),  backgroundColor: '#94A3B8', borderRadius: 4 }
+        ];
+      }
+
+      const ctx = document.getElementById('siteCompareChart').getContext('2d');
+      if (siteCompareChart) siteCompareChart.destroy();
+      siteCompareChart = new Chart(ctx, {
+        type: 'bar',
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'top', align: 'end', labels: { boxWidth: 12, font: { family: 'Noto Sans KR', size: 11 } } } },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { family: 'Noto Sans KR', size: 12, weight: 'bold' } } },
+            y: { beginAtZero: true, grid: { color: '#F1F5F9' }, ticks: { font: { size: 11 } } }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 6. 예측 시뮬레이터 & 체크리스트
+    // =========================================================================
+    function updateSimulation() {
+      const filtered = getFilteredData();
+      const temp = Number(document.getElementById('simTemp').value);
+      const rain = Number(document.getElementById('simRain').value);
+      const rad = Number(document.getElementById('simRad').value);
+      const wind = Number(document.getElementById('simWind').value);
+      const sea = Number(document.getElementById('simSeawater').value);
+
+      document.getElementById('simTempVal').textContent = `${temp} ℃`;
+      document.getElementById('simRainVal').textContent = `${rain} mm`;
+      document.getElementById('simRadVal').textContent = `${rad.toFixed(1)} MJ/m²`;
+      document.getElementById('simWindVal').textContent = `${wind.toFixed(1)} m/s`;
+      document.getElementById('simSeawaterVal').textContent = `${sea} %`;
+
+      const baseDO = avg(filtered.map(d => Number(d.DO))) ?? 9.5;
+      const baseChla = avg(filtered.map(d => Number(d['Chl-a']))) ?? 25.0;
+
+      const weatherScore = calcWeatherRiskScore(temp, rain, rad, wind);
+      const seaAdj = Math.round((50 - sea) * 0.25); // 해수 유입이 적을수록 정체 위험↑
+      const score = Math.max(5, Math.min(100, weatherScore + seaAdj));
+      const g = scoreToGrade(score);
+
+      const predChla = Math.max(2, baseChla + (temp - 15) * 0.7 + (rad - 10) * 0.8 + (wind < 3 ? 6 : -2) + seaAdj * 0.25);
+      const predDO = Math.max(2, Math.min(13.5, baseDO - (temp - 15) * 0.1 + (wind >= 5 ? 0.5 : -0.4) - (predChla - baseChla) * 0.04));
+
+      document.getElementById('predScore').textContent = score;
+      const bar = document.getElementById('predScoreBar');
+      bar.style.width = `${score}%`;
+      bar.className = `h-full transition-all duration-300 rounded-full ${g.bar}`;
+
+      const lv = document.getElementById('predLevelBadge');
+      lv.textContent = g.level;
+      lv.className = `px-2.5 py-0.5 rounded-full text-xs font-extrabold ${g.badge}`;
+
+      const cDiff = predChla - baseChla;
+      const dDiff = predDO - baseDO;
+      document.getElementById('predChla').textContent = `${predChla.toFixed(1)} mg/m³`;
+      document.getElementById('predChlaDiff').textContent = `평균 대비 ${cDiff >= 0 ? '+' : ''}${cDiff.toFixed(1)}`;
+      document.getElementById('predChlaDiff').className = `text-[11px] font-semibold ${cDiff > 0 ? 'text-rose-600' : 'text-emerald-600'}`;
+
+      document.getElementById('predDO').textContent = `${predDO.toFixed(2)} mg/L`;
+      document.getElementById('predDODiff').textContent = `평균 대비 ${dDiff >= 0 ? '+' : ''}${dDiff.toFixed(2)}`;
+      document.getElementById('predDODiff').className = `text-[11px] font-semibold ${dDiff < 0 ? 'text-rose-600' : 'text-emerald-600'}`;
+
+      document.getElementById('predComment').textContent = `권장 대응: ${g.tip} (기온·일사·약풍 정체 및 해수 교환률 ${sea}% 반영)`;
+      renderChecklist(g.level, g.badge);
+    }
+
+    function renderChecklist(level, badgeClass) {
+      const box = document.getElementById('checklistItems');
+      const lv = document.getElementById('checklistLevelBadge');
+      lv.textContent = `${level} 단계`;
+      lv.className = `shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold ${badgeClass}`;
+
+      const items = CHECKLIST_MAP[level] || CHECKLIST_MAP['안정'];
+      if (!checklistState[level]) checklistState[level] = {};
+      box.innerHTML = '';
+      let done = 0;
+
+      items.forEach((txt, idx) => {
+        const checked = !!checklistState[level][idx];
+        if (checked) done++;
+        const lbl = document.createElement('label');
+        lbl.className = `flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition select-none ${
+          checked ? 'bg-tealdeep-50/70 border-tealdeep-200 text-slate-400 line-through' : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+        }`;
+        lbl.innerHTML = `<input type="checkbox" ${checked ? 'checked' : ''} class="mt-0.5 w-4 h-4 accent-tealdeep-600 rounded shrink-0 cursor-pointer" /><span class="text-xs leading-snug font-semibold">${txt}</span>`;
+        lbl.querySelector('input').addEventListener('change', (e) => {
+          checklistState[level][idx] = e.target.checked;
+          renderChecklist(level, badgeClass);
+        });
+        box.appendChild(lbl);
+      });
+      document.getElementById('checklistProgressText').textContent = `완료 ${done} / ${items.length}건`;
+    }
+
+    // =========================================================================
+    // 7. 테이블 렌더링 & Google Sheets / CSV 연동
+    // =========================================================================
+    function renderTable(filtered) {
+      const q = document.getElementById('tableSearchInput').value.trim().toLowerCase();
+      const rows = filtered.filter(r => {
+        if (!q) return true;
+        return (r.date || '').toLowerCase().includes(q) || (r.siteId || '').toLowerCase().includes(q) || (r.siteName || '').toLowerCase().includes(q) || (r.note || '').toLowerCase().includes(q);
+      });
+      rows.sort((a, b) => {
+        if (tableSortCol === 'date') return tableSortDesc ? String(b.date).localeCompare(String(a.date)) : String(a.date).localeCompare(String(b.date));
+        const va = Number(a[tableSortCol]) || 0, vb = Number(b[tableSortCol]) || 0;
+        return tableSortDesc ? vb - va : va - vb;
+      });
+      document.querySelectorAll('.sort-th').forEach(th => {
+        th.querySelector('.sort-arrow').textContent = th.dataset.sort === tableSortCol ? (tableSortDesc ? '▼' : '▲') : '';
+      });
+      document.getElementById('tableCountBadge').textContent = `${rows.length}건`;
+      const tbody = document.getElementById('dataTableBody');
+      tbody.innerHTML = '';
+      rows.forEach(r => {
+        const tdM = (k, dec) => {
+          const m = METRICS.find(x => x.key === k);
+          const v = Number(r[k]);
+          const g = evalMetricGrade(m, v);
+          const cls = g.level === 'alert' ? 'bg-rose-50 text-rose-700 font-bold' : g.level === 'caution' ? 'bg-amber-50 text-amber-800 font-semibold' : 'text-slate-700';
+          return `<td class="px-2.5 py-2 text-right whitespace-nowrap ${cls}">${isNaN(v) ? '-' : v.toFixed(dec)}</td>`;
+        };
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50 transition';
+        tr.innerHTML = `
+          <td class="px-3 py-2 font-semibold text-tealdeep-900 whitespace-nowrap">${r.date}</td>
+          <td class="px-3 py-2 text-slate-600 whitespace-nowrap">${r.siteId || '-'}</td>
+          <td class="px-3 py-2 font-medium text-slate-800 whitespace-nowrap">${r.siteName || '-'}</td>
+          ${tdM('DO',2)}${tdM('BOD',2)}${tdM('TOC',2)}${tdM('TN',3)}${tdM('TP',3)}${tdM('SS',1)}${tdM('Chl-a',1)}
+          <td class="px-3 py-2 text-slate-500 whitespace-nowrap">${r.note || ''}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function normalizeRows(arr) {
+      return arr.map(obj => {
+        const get = (keys) => {
+          for (const k of Object.keys(obj)) {
+            const nk = k.replace(/\s+/g, '').replace(/[_\-]/g, '').toLowerCase();
+            if (keys.includes(nk)) return obj[k];
+          }
+          return '';
+        };
+        const date = String(get(['date','날짜','측정일','일자']) || '').slice(0, 10);
+        const siteId = String(get(['시료번호','siteid','지점코드']) || '수질측정망#462').trim();
+        const siteName = String(get(['측정지점','sitename','지점명']) || (SITES.find(s => s.id === siteId)?.name || siteId)).trim();
+        const num = (keys) => { const v = parseFloat(String(get(keys)).replace(/,/g, '')); return isNaN(v) ? null : v; };
+        return { date, siteId, siteName, DO:num(['do']), BOD:num(['bod']), TOC:num(['toc']), TN:num(['tn']), TP:num(['tp']), SS:num(['ss']), 'Chl-a':num(['chla','클로로필a']), note:String(get(['비고','note']) || '') };
+      }).filter(r => r.date);
+    }
+
+    async function syncGoogleSheets(url, silent = false) {
+      const box = document.getElementById('sheetsSyncStatus');
+      if (!url) return;
+      box.className = 'text-xs font-medium p-2.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 block';
+      box.textContent = 'Google Sheets 데이터를 불러오는 중...';
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const norm = normalizeRows(Array.isArray(json) ? json : []);
+        if (!norm.length) throw new Error('유효한 데이터 행이 없습니다.');
+        rawData = norm;
+        document.getElementById('dataSourceBadge').innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-300 inline-block"></span>Google Sheets (${norm.length}건)`;
+        refreshAll();
+        box.className = 'text-xs font-medium p-2.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 block';
+        box.textContent = `동기화 완료 (${norm.length}건)`;
+        if (!silent) showToast(`구글 시트 동기화 완료 (${norm.length}건)`, 'success');
+      } catch (err) {
+        box.className = 'text-xs font-medium p-2.5 rounded-lg bg-rose-50 text-rose-800 border border-rose-200 block';
+        box.textContent = `동기화 실패: ${err.message}`;
+        if (!silent) showToast('구글 시트 동기화에 실패했습니다.', 'error');
+      }
+    }
+
+    function refreshAll() {
+      const filtered = getFilteredData();
+      renderKPIs(filtered);
+      renderTrendChart(filtered);
+      renderYearCompareChart();
+      renderSiteCompareChart();
+      updateSimulation();
+      renderTable(filtered);
+    }
+
+    // =========================================================================
+    // 8. 초기화 & 이벤트 바인딩
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      refreshAll();
+      fetchWeather();
+
+      const savedUrl = localStorage.getItem('gyeongpo_sheets_url');
+      const autoLoad = localStorage.getItem('gyeongpo_sheets_autoload') === 'true';
+      if (savedUrl) document.getElementById('sheetsUrlInput').value = savedUrl;
+      document.getElementById('autoLoadSheetsChk').checked = autoLoad;
+      if (savedUrl && autoLoad) syncGoogleSheets(savedUrl, true);
+
+      document.getElementById('refreshWeatherBtn').addEventListener('click', fetchWeather);
+      document.getElementById('applyWeatherTopBtn').addEventListener('click', applyLiveWeatherToSimulator);
+      document.getElementById('applyWeatherSimBtn').addEventListener('click', applyLiveWeatherToSimulator);
+
+      document.getElementById('siteFilter').addEventListener('change', e => { selectedSite = e.target.value; refreshAll(); });
+      document.querySelectorAll('.year-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedYear = btn.dataset.year;
+          document.querySelectorAll('.year-btn').forEach(b => {
+            b.className = b.dataset.year === selectedYear
+              ? 'year-btn px-3 py-1 text-xs font-bold rounded-md transition cursor-pointer bg-tealdeep-600 text-white shadow-sm'
+              : 'year-btn px-3 py-1 text-xs font-bold rounded-md transition cursor-pointer text-slate-600 hover:text-tealdeep-800';
+          });
+          refreshAll();
+        });
+      });
+
+      document.getElementById('trendMetricSelect').addEventListener('change', e => {
+        selectedTrendMetric = e.target.value;
+        renderTrendChart(getFilteredData());
+      });
+
+      document.querySelectorAll('.site-chart-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedSiteChartGroup = btn.dataset.group;
+          document.querySelectorAll('.site-chart-btn').forEach(b => {
+            b.className = b.dataset.group === selectedSiteChartGroup
+              ? 'site-chart-btn px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer bg-tealdeep-600 text-white shadow-sm'
+              : 'site-chart-btn px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer text-slate-600 hover:text-tealdeep-800';
+          });
+          renderSiteCompareChart();
+        });
+      });
+
+      ['simTemp', 'simRain', 'simRad', 'simWind', 'simSeawater'].forEach(id => {
+        document.getElementById(id).addEventListener('input', updateSimulation);
+      });
+      document.getElementById('clearChecklistBtn').addEventListener('click', () => { checklistState = {}; updateSimulation(); });
+
+      document.getElementById('tableSearchInput').addEventListener('input', () => renderTable(getFilteredData()));
+      document.querySelectorAll('.sort-th').forEach(th => {
+        th.addEventListener('click', () => {
+          const col = th.dataset.sort;
+          if (tableSortCol === col) tableSortDesc = !tableSortDesc;
+          else { tableSortCol = col; tableSortDesc = true; }
+          renderTable(getFilteredData());
+        });
+      });
+
+      document.getElementById('downloadTemplateBtn').addEventListener('click', () => {
+        const header = '날짜,시료번호,측정지점,DO,BOD,TOC,TN,TP,SS,Chl-a,비고';
+        const body = SAMPLE_DATA.map(d => `${d.date},${d.siteId},${d.siteName},${d.DO},${d.BOD},${d.TOC},${d.TN},${d.TP},${d.SS},${d['Chl-a']},${d.note||''}`).join('\n');
+        const blob = new Blob(['\uFEFF' + header + '\n' + body], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = '경포호_수질데이터_샘플양식_v3.csv';
+        a.click();
+        showToast('샘플 CSV 양식을 다운로드했습니다.', 'success');
+      });
+
+      document.getElementById('csvFileInput').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = evt => {
+          try {
+            const lines = evt.target.result.replace(/^\uFEFF/, '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const headers = lines[0].split(',').map(h => h.trim());
+            const objs = lines.slice(1).map(l => {
+              const cols = l.split(',');
+              const o = {};
+              headers.forEach((h, i) => { o[h] = (cols[i] || '').trim(); });
+              return o;
+            });
+            const norm = normalizeRows(objs);
+            if (!norm.length) throw new Error('유효한 데이터 행이 없습니다.');
+            rawData = norm;
+            document.getElementById('dataSourceBadge').innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-300 inline-block"></span>CSV 업로드 (${norm.length}건)`;
+            refreshAll();
+            showToast(`CSV 업로드 완료 (${norm.length}건)`, 'success');
+          } catch (err) {
+            showToast(err.message || 'CSV 파싱 오류', 'error');
+          } finally {
+            e.target.value = '';
+          }
+        };
+        reader.readAsText(file, 'UTF-8');
+      });
+
+      const modal = document.getElementById('sheetsModal');
+      document.getElementById('openSheetsModalBtn').addEventListener('click', () => modal.classList.remove('hidden'));
+      document.getElementById('closeSheetsModalBtn').addEventListener('click', () => modal.classList.add('hidden'));
+      modal.addEventListener('click', e => { if (e.target === modal) modal.classList.add('hidden'); });
+
+      document.getElementById('syncSheetsBtn').addEventListener('click', () => {
+        const url = document.getElementById('sheetsUrlInput').value.trim();
+        const auto = document.getElementById('autoLoadSheetsChk').checked;
+        if (url && auto) {
+          localStorage.setItem('gyeongpo_sheets_url', url);
+          localStorage.setItem('gyeongpo_sheets_autoload', 'true');
+        } else {
+          localStorage.removeItem('gyeongpo_sheets_autoload');
+        }
+        syncGoogleSheets(url, false);
+      });
+
+      document.getElementById('copyScriptBtn').addEventListener('click', () => {
+        const ta = document.createElement('textarea');
+        ta.value = document.getElementById('appsScriptCode').innerText;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); showToast('Apps Script 코드가 복사되었습니다.', 'success'); }
+        catch (e) { showToast('복사에 실패했습니다.', 'error'); }
+        document.body.removeChild(ta);
+      });
+    });
+  </script>
+</body>
+</html>
